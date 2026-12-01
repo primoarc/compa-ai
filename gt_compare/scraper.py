@@ -84,7 +84,7 @@ _RE_OLD_PRICE = re.compile(
 # Desde octubre de 2026 sus páginas pintan los productos con JavaScript contra la
 # API de catálogo de Adobe. La clave y los códigos van publicados en cada página
 # de categoría (window.LiveSearchPLP); si cambian, hay que copiarlos de ahí.
-# Búsqueda en vivo por decisión del dueño (docs/robots.md).
+# La usan la búsqueda en vivo y la ingesta, por decisión del dueño (docs/robots.md).
 _ADOBE_ENDPOINT = "https://catalog-service.adobe.io/graphql"
 _ADOBE_KEY = "2999e5a23078490096b15ef87ccc499c"
 _ADOBE_ENVIRONMENT = "b0453fee-9cca-41d9-930c-0a94fd84b9bd"
@@ -126,6 +126,19 @@ def _parse_adobe(store: Store, items: list) -> list[Product]:
     return products
 
 
+def adobe_headers(store_key: str) -> dict:
+    prefix = ADOBE_STORES[store_key]
+    return {
+        "User-Agent": HEADERS["User-Agent"],
+        "X-Api-Key": _ADOBE_KEY,
+        "Magento-Environment-Id": _ADOBE_ENVIRONMENT,
+        "Magento-Website-Code": f"{prefix}_guatemala_w",
+        "Magento-Store-Code": f"{prefix}_guatemala_s",
+        "Magento-Store-View-Code": f"{prefix}_guatemala_sv",
+        "Magento-Customer-Group": _ADOBE_GUEST,
+    }
+
+
 async def fetch_adobe(
     client: httpx.AsyncClient,
     store: Store,
@@ -141,16 +154,6 @@ async def fetch_adobe(
         if cached is not None:
             return StoreResult(store, _parse_adobe(store, cached), ok=True)
 
-    prefix = ADOBE_STORES[store.key]
-    headers = {
-        "User-Agent": HEADERS["User-Agent"],
-        "X-Api-Key": _ADOBE_KEY,
-        "Magento-Environment-Id": _ADOBE_ENVIRONMENT,
-        "Magento-Website-Code": f"{prefix}_guatemala_w",
-        "Magento-Store-Code": f"{prefix}_guatemala_s",
-        "Magento-Store-View-Code": f"{prefix}_guatemala_sv",
-        "Magento-Customer-Group": _ADOBE_GUEST,
-    }
     body = {"query": _ADOBE_QUERY, "variables": {
         "phrase": query.strip(),
         "pageSize": _ADOBE_PAGE_SIZE,
@@ -163,7 +166,7 @@ async def fetch_adobe(
     }}
     try:
         resp = await asyncio.wait_for(
-            client.post(_ADOBE_ENDPOINT, json=body, headers=headers), timeout=timeout
+            client.post(_ADOBE_ENDPOINT, json=body, headers=adobe_headers(store.key)), timeout=timeout
         )
         resp.raise_for_status()
         payload = resp.json()

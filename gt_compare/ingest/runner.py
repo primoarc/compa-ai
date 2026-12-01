@@ -29,9 +29,9 @@ PACING = {
     "pricesmart": (2, 0.5),
     "novex": (2, 0.5),
     "sears": (2, 0.5),
-    # Desde IPs de GitHub respondieron 406 intermitentes con 0,3 s y con 1 s.
-    "curacao": (1, 2.5),
-    "radioshack": (1, 2.5),
+    # API de Adobe: unas 25 peticiones por tienda, de a una.
+    "curacao": (1, 1.0),
+    "radioshack": (1, 1.0),
 }
 DEFAULT_PACING = (3, 0.3)
 

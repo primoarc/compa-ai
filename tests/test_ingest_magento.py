@@ -2,8 +2,9 @@
 
 Se ejecuta sin dependencias:  python tests/test_ingest_magento.py
 
-Los fixtures son sintéticos con el marcado de Steren, La Curacao y EPA
-(productos, precios e ids inventados).
+Los fixtures son sintéticos con el marcado de Steren, EPA y La Curacao (hoy leída
+por API; su plantilla es el caso de precio especial). Productos, precios e ids
+inventados.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gt_compare.ingest.magento import (  # noqa: E402
-    _base_path, _declared_total, _page_url, _RE_NEXT, parse_listing,
+    _declared_total, _page_url, _RE_NEXT, parse_listing,
 )
 from gt_compare.stores import Store  # noqa: E402
 
@@ -84,8 +85,6 @@ check("epa: registros", summary(recs), [
 check("epa: nombre con comillas", recs[0].name, 'Arandela demo 5/16" 10 unidades')
 
 # --- utilidades de URL ------------------------------------------------------
-check("base unicomer", _base_path(CURACAO), "/guatemala/")
-check("base catalogsearch", _base_path(STEREN), "/")
 check("página 1 sin p", _page_url("https://x/c/a", 1), "https://x/c/a")
 check("página 2", _page_url("https://x/c/a", 2), "https://x/c/a?p=2")
 check("página 2 con query", _page_url("https://x/s/?q=tv", 2), "https://x/s/?q=tv&p=2")
@@ -115,7 +114,7 @@ def crawl(store):
 
     def handler(request):
         requested.append(str(request.url))
-        if request.url.path == "/" or request.url.path == "/guatemala/":
+        if request.url.path == "/":
             return httpx.Response(200, text='<a href="/audio">Audio</a><a href="/audio/demo">Demo</a>')
         return httpx.Response(200, text=LISTING + '<li class="pages-item-next"></li>')
 
@@ -135,72 +134,57 @@ OTRA = Store("otra", "Otra", "www.otra.test", kind="magento", search_path="/cata
 _, requested = crawl(OTRA)
 check("otras tiendas sí paginan", any("?p=2" in u for u in requested), True)
 
-# --- La Curacao: 406 intermitente, un reintento y seguir con la siguiente ---------
+# --- una categoría que falla: sigue con la siguiente y queda parcial -------------
 import logging  # noqa: E402
 
-CURACAO_HOME = ('<a href="https://www.lacuracaonline.com/guatemala/c/audio">A</a>'
-                '<a href="https://www.lacuracaonline.com/guatemala/c/video">V</a>')
+MENU = '<a href="/audio">A</a><a href="/audio/demo">D</a><a href="/video">V</a>'
 PAGE1 = (FIX / "curacao_listing.html").read_text()
 
 
-def crawl_406(store, fails):
-    """`fails`: {url: cuántas veces responde 406 antes de dar 200}."""
-    pauses, log = [], []
-    left = dict(fails)
+def crawl_menu(failing=None, listing=PAGE1):
+    """`failing`: URL que responde 406."""
+    log = []
 
     def handler(request):
         url = str(request.url)
-        if left.get(url, 0) > 0:
-            left[url] -= 1
+        if url == failing:
             return httpx.Response(406, headers={"x-demo": "1", "set-cookie": "sesion=abc"})
-        if request.url.path == "/guatemala/":
-            return httpx.Response(200, text=CURACAO_HOME)
-        if "p=2" in url:
-            return httpx.Response(200, text="<ol></ol>")
-        return httpx.Response(200, text=PAGE1)
+        if request.url.path == "/":
+            return httpx.Response(200, text=MENU)
+        return httpx.Response(200, text="<ol></ol>" if "p=2" in url else listing)
 
     class Grab(logging.Handler):
         def emit(self, record):
             log.append(record.getMessage())
 
-    async def fake_sleep(sec):
-        pauses.append(sec)
-
     async def run():
         stats = EnumerationStats()
-        client = PoliteClient(store.key, min_interval=0, transport=httpx.MockTransport(handler),
-                              sleep=fake_sleep)
-        async with client:
-            recs = [r async for r in enumerate_magento(store, client, stats)]
-        return recs, stats
+        async with PoliteClient("otra", min_interval=0, transport=httpx.MockTransport(handler)) as client:
+            _ = [r async for r in enumerate_magento(OTRA, client, stats)]
+        return stats
 
     grab = Grab()
     logging.getLogger("gt_compare.ingest").addHandler(grab)
     try:
-        recs, stats = asyncio.run(run())
+        stats = asyncio.run(run())
     finally:
         logging.getLogger("gt_compare.ingest").removeHandler(grab)
-    return recs, stats, pauses, log
+    return stats, log
 
 
-AUDIO_P2 = "https://www.lacuracaonline.com/guatemala/c/audio?p=2"
-_, stats, pauses, log = crawl_406(CURACAO, {AUDIO_P2: 1})
-check("406 que se recupera: pausa de 20 s y sin parcial", (pauses, stats.partial), ([20.0], False))
-_, stats, pauses, log = crawl_406(CURACAO, {AUDIO_P2: 2})
-check("406 que persiste: sigue con la otra categoría y queda parcial",
-      (pauses, stats.partial, "2 de 2" in stats.coverage_note, "incompletas por errores" in stats.coverage_note),
-      ([20.0], True, True, True))
+stats, log = crawl_menu("https://www.otra.test/audio/demo?p=2")
+check("sigue con la otra categoría y queda parcial",
+      (stats.partial, "2 de 2" in stats.coverage_note, "incompletas por errores" in stats.coverage_note),
+      (True, True, True))
 detail = [m for m in log if "primer 406" in m]
 check("primer 406 con todas las cabeceras, cookies tapadas",
       (len(detail), "'x-demo': '1'" in detail[0], "abc" in detail[0], "(omitida)" in detail[0]),
       (1, True, False, True))
 check("sin cabecera server se dice así", any("server=(sin cabecera) (cuerpo vacío)" in m for m in log), True)
 check("cobertura sobre lo declarado", "cobertura" in stats.coverage_note, True)
-VIDEO_P1 = "https://www.lacuracaonline.com/guatemala/c/video"
-_, stats, _, _ = crawl_406(CURACAO, {VIDEO_P1: 2})
-check("categoría sin total se avisa", "1 categorías sin total declarado: cobertura no comprobable" in stats.coverage_note, True)
-_, stats, pauses, _ = crawl_406(EPA, {"https://gt.epaenlinea.com/": 1})
-check("otras tiendas no reintentan el 406", pauses, [])
+stats, _ = crawl_menu("https://www.otra.test/video")
+check("categoría sin total se avisa",
+      "1 categorías sin total declarado: cobertura no comprobable" in stats.coverage_note, True)
 
 # --- cobertura: la plantilla de "Comparar productos" no es una ficha ----------------
 from gt_compare.ingest.magento import _product_tiles  # noqa: E402
@@ -214,26 +198,10 @@ page = COMPARE + PAGE1.replace("</ol>", UNPRICED + "</ol>", 1)
 check("fichas: 2 con precio + 1 sin precio, sin la plantilla de comparar",
       (_product_tiles(page), len(parse_listing(CURACAO, page))), (3, 2))
 
-
-def crawl_one(html):
-    def handler(request):
-        if request.url.path == "/guatemala/":
-            return httpx.Response(200, text='<a href="https://www.lacuracaonline.com/guatemala/c/audio">A</a>')
-        return httpx.Response(200, text="<ol></ol>" if "p=2" in str(request.url) else html)
-
-    async def run():
-        stats = EnumerationStats()
-        async with PoliteClient("curacao", min_interval=0, transport=httpx.MockTransport(handler)) as client:
-            _ = [r async for r in enumerate_magento(CURACAO, client, stats)]
-        return stats
-
-    return asyncio.run(run())
-
-
 declares_3 = page.replace("1,200", "3").replace("1200", "3")
-stats = crawl_one(COMPARE + declares_3)
+stats, _ = crawl_menu(listing=COMPARE + declares_3)
 check("catálogo completo con plantilla de comparar: 100%, no más",
-      "3 listados de 3 declarados, cobertura 100.0%" in stats.coverage_note, True)
+      "6 listados de 6 declarados, cobertura 100.0%" in stats.coverage_note, True)
 
 if failures:
     print(f"\n{len(failures)} FALLA(S):\n")

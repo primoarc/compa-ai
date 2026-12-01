@@ -108,7 +108,7 @@ Fuente de verdad del progreso de `feat/historial-ofertas`. Plan: `implementation
 - [x] La Curacao y RadioShack: probar la API de Live Search (funciona, sin tocar código)
 - [x] La Curacao y RadioShack: búsqueda en vivo con la API de Adobe (decisión del dueño), con test
 - [x] Miniaturas de las dos a ?width= (517 KB pasan a 8 KB)
-- [ ] La Curacao y RadioShack: ingesta diaria desde la API (historial y ofertas)
+- [x] La Curacao y RadioShack: ingesta diaria desde la API (ver Ronda 8)
 - [ ] Kemik responde 403 a la búsqueda en vivo: evaluar respaldo desde el catálogo
 - [x] Commit antes del 7-dic o GitHub desactiva la ingesta programada (merge del PR 9, 27-nov)
 - [x] Commit, PR y deploy de las correcciones (PR 9, verificado en producción el 27-nov)
@@ -122,6 +122,14 @@ Fuente de verdad del progreso de `feat/historial-ofertas`. Plan: `implementation
 - [ ] Podar intervalos viejos antes de que `price_history` pase de ~4 M de filas (límite de lecturas)
 - [ ] Revisar por qué Intelaf cambia casi todos sus productos a diario
 - [ ] Jev falla en categorías en las corridas del 16 y 17-nov
+
+## Ronda 8 (ingesta de La Curacao y RadioShack, 30-nov)
+- [x] Lector por la API de Adobe (`ingest/adobe.py`), con test; fuera el código del lector HTML de Unicomer
+- [x] Prueba en vivo sobre una copia de la base local: 2.527 y 1.066 productos, 100%; 2.256 y 912 siguen con su historial
+- [x] Commit, PR y merge
+- [ ] Revisar la primera corrida real contra Turso
+- [ ] La Curacao y RadioShack publican precios de relleno de Q999.999 que pasan el filtro de precio plausible (ya pasaba antes)
+- [ ] La búsqueda y la ingesta usan `ProductSearchItem.product`, que Adobe marca como obsoleto: pasar a `productView`
 
 ## Hallazgos
 - LCP base en producción (home): 3.1 s y 3.9 s; elemento LCP `<h1>`; Google Fonts bloquea ~1 s.

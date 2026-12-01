@@ -6,6 +6,7 @@ from typing import Optional
 
 from ..stores import Store
 from .types import Enumerator
+from .adobe import enumerate_adobe
 from .intelaf import enumerate_intelaf
 from .kemik import enumerate_kemik
 from .magento import enumerate_magento
@@ -20,6 +21,8 @@ BY_KIND: dict[str, Enumerator] = {"vtex": enumerate_vtex, "magento": enumerate_m
 
 # Por tienda: plataformas donde cada sitio necesita su propio recorrido.
 BY_STORE: dict[str, Enumerator] = {
+    "curacao": enumerate_adobe,
+    "radioshack": enumerate_adobe,
     "max": enumerate_max,
     "pricesmart": enumerate_pricesmart,
     "sears": enumerate_sears,

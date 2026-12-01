@@ -16,12 +16,12 @@ EPA (no maneja bien comodines ni precedencia), así que no se usa.
 | Walmart | ingesta y búsqueda (API VTEX) | `/api/catalog_system/pub/products/search` | 200 | permitido | sin regla |
 | Max | ingesta (Constructor.io) | `ac.cnstrc.com/browse/...` | 404 | permitido | sin robots.txt |
 | Max | búsqueda (Constructor.io) | `ac.cnstrc.com/search/...` | 404 | permitido | sin robots.txt |
-| La Curacao | ingesta (categoría) | `/guatemala/c/...?p=2` | 200 | permitido | sin regla |
+| La Curacao | ingesta (categoría) **(antes)** | `/guatemala/c/...?p=2` | 200 | permitido | sin regla |
 | La Curacao | búsqueda en vivo **(antes)** | `/guatemala/search/?q=` | 200 | **prohibido** | `Disallow: /guatemala/search/` |
-| La Curacao | búsqueda en vivo (API de Adobe, desde el 27-nov) | `catalog-service.adobe.io/graphql` | 403 | permitido¹ | sin robots.txt |
-| RadioShack | ingesta (categoría) | `/guatemala/c/...?p=2` | 200 | permitido | sin regla |
+| La Curacao | búsqueda en vivo (desde el 27-nov) e ingesta (desde el 30-nov), API de Adobe | `catalog-service.adobe.io/graphql` | 403 | permitido¹ | sin robots.txt |
+| RadioShack | ingesta (categoría) **(antes)** | `/guatemala/c/...?p=2` | 200 | permitido | sin regla |
 | RadioShack | búsqueda en vivo **(antes)** | `/guatemala/search/?q=` | 200 | **prohibido** | `Disallow: /guatemala/search/` |
-| RadioShack | búsqueda en vivo (API de Adobe, desde el 27-nov) | `catalog-service.adobe.io/graphql` | 403 | permitido¹ | sin robots.txt |
+| RadioShack | búsqueda en vivo (desde el 27-nov) e ingesta (desde el 30-nov), API de Adobe | `catalog-service.adobe.io/graphql` | 403 | permitido¹ | sin robots.txt |
 | Steren | ingesta (categoría, página 1) | `/audio/audifonos.html` | 200 | permitido | sin regla |
 | Steren | ingesta (categoría, página 2+) **(antes)** | `/audio/audifonos.html?p=2` | 200 | **prohibido** | `Disallow: /*?` |
 | Steren | búsqueda en vivo **(antes)** | `/catalogsearch/result/?q=` | 200 | **prohibido** | `Disallow: /catalogsearch/` |
@@ -40,7 +40,8 @@ EPA (no maneja bien comodines ni precedencia), así que no se usa.
 ¹ El robots.txt de La Curacao y RadioShack prohíbe `/graphql` y la búsqueda en
 sus propios dominios. La API está en un dominio de Adobe que no publica robots.txt
 (responde 403 sin clave), así que la regla no la nombra, pero la intención de la
-tienda podría incluirla. **Decisión del dueño (27-nov): búsqueda en vivo.** Los
+tienda podría incluirla. **Decisión del dueño (27-nov): búsqueda en vivo.** El
+30-nov pidió arreglar la ingesta de las dos, que ahora usa la misma API. Los
 términos de uso de las tiendas y de Adobe no se revisaron.
 
 EPA además bloquea por completo a varios crawlers de IA con nombre propio

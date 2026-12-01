@@ -1,8 +1,8 @@
-"""Enumerador Magento (La Curacao, RadioShack, Steren, EPA) por categorías.
+"""Enumerador Magento (Steren, EPA) por categorías.
 
 Descubre las categorías en el menú de la página de inicio y recorre cada
 listado con ?p=N hasta que no hay página siguiente. No se usa
-product_list_limit ni la búsqueda: el robots.txt de las cuatro tiendas los
+product_list_limit ni la búsqueda: el robots.txt de las dos tiendas los
 prohíbe (EPA ya usa el máximo, 32, por defecto). Steren además prohíbe toda URL
 con "?", así que ahí solo se lee la primera página de cada categoría. Si el
 menú no da categorías, la corrida termina: no se cae a búsquedas prohibidas.
@@ -27,25 +27,13 @@ logger = logging.getLogger("gt_compare.ingest")
 # Tope de seguridad por categoría (EPA, la más grande, ronda 300 páginas en total).
 MAX_PAGES_PER_CATEGORY = 400
 
-# Categorías de Unicomer que son subconjuntos de otras o no son productos.
-_UNICOMER_SKIP = {"gift-card", "promociones-gt", "lo-mas-nuevo"}
-
-# Respaldo si el menú no expone categorías.
 # Lo que manda un navegador al pedir una página (httpx manda "Accept: */*").
-# No cambió los 406 de La Curacao y RadioShack desde GitHub: eso es su WAF.
 HTML_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
 
 # Tiendas cuyo robots.txt prohíbe cualquier URL con "?" (Steren: "Disallow: /*?").
 NO_QUERY_STRING = {"steren"}
-
-# La Curacao y RadioShack devuelven 406 intermitentes desde IPs de GitHub
-# (run 36497703526: páginas 1 bien y la 2 o 3 con 406). Un 406 se reintenta
-# una vez tras una pausa, como los 404 de Kemik; si vuelve a fallar, la
-# categoría queda incompleta y se sigue con la siguiente.
-RETRY_406_STORES = {"curacao", "radioshack"}
-RETRY_406_AFTER = 20.0
 
 # Cada producto del listado es un <li class="item product product-item">.
 _RE_TILE_START = re.compile(r'<li\b[^>]*class="[^"]*\bproduct-item\b[^"]*"', re.I)
@@ -68,7 +56,6 @@ _RE_TITLE = re.compile(r'data-ui-id="page-title-wrapper"[^>]*>([^<]+)<', re.I)
 _RE_TOTAL = re.compile(r'<span class="toolbar-number">([\d,.]+)</span>\s*(?:de\s*)?Resultados', re.I)
 _RE_TOOLBAR_NUMS = re.compile(r'class="toolbar-number[^"]*">([\d,.]+)<', re.I)
 
-_RE_UNICOMER_CAT = r'href="https://{domain}{base}c/([a-z0-9\-]+)"'
 _RE_LUMA_L1 = re.compile(
     r'<li\s+class="nav-1-\d+(?:&#x20;|\s)[^"]*category-item[^"]*"[^>]*>\s*'
     r'<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
@@ -100,15 +87,6 @@ def _as_price(raw: Optional[str]) -> Optional[float]:
         return None
 
 
-def _base_path(store: Store) -> str:
-    """Prefijo de la tienda: '/guatemala/' en Unicomer, '/' en las demás."""
-    path = (store.search_path or "/").split("?")[0]
-    for marker in ("catalogsearch/", "search/"):
-        if marker in path:
-            return path.split(marker)[0] or "/"
-    return "/"
-
-
 def _tiles(html: str) -> list[str]:
     starts = [m.start() for m in _RE_TILE_START.finditer(html)]
     if not starts:
@@ -120,9 +98,8 @@ def _tiles(html: str) -> list[str]:
 
 
 def _product_tiles(html: str) -> int:
-    """Fichas con enlace a un producto. Deja fuera la plantilla vacía de
-    "Comparar productos" (<ol id="compare-items">), que Unicomer repite en cada
-    página y que contaba como una ficha sin precio más por página."""
+    """Fichas con enlace a un producto. Deja fuera las plantillas vacías, como
+    la de "Comparar productos" (<ol id="compare-items">)."""
     return sum(1 for t in _tiles(html) if _RE_LINK.search(t))
 
 
@@ -178,7 +155,6 @@ def parse_listing(store: Store, html: str, category: Optional[str] = None) -> li
 
 def discover_categories(store: Store, home: str) -> list[Category]:
     """Categorías del menú, según la plantilla de cada tienda."""
-    base = _base_path(store)
     root = f"https://{store.domain}"
     seen: set[str] = set()
     cats: list[Category] = []
@@ -188,14 +164,6 @@ def discover_categories(store: Store, home: str) -> list[Category]:
         if url not in seen:
             seen.add(url)
             cats.append(Category(url, name))
-
-    # Unicomer: /guatemala/c/<raíz>; las raíces son "anchor" e incluyen subcategorías.
-    pat = re.compile(_RE_UNICOMER_CAT.format(domain=re.escape(store.domain), base=re.escape(base)), re.I)
-    for slug in pat.findall(home):
-        if slug not in _UNICOMER_SKIP:
-            add(f"{root}{base}c/{slug}", slug)
-    if cats:
-        return cats
 
     # Luma (EPA): hijos de primer nivel de la raíz "Productos".
     for href, text in _RE_LUMA_L1.findall(home):
@@ -237,7 +205,6 @@ def _declared_total(html: str) -> Optional[int]:
 async def enumerate_magento(
     store: Store, client: PoliteClient, stats: EnumerationStats, *, limit: int = 0
 ) -> AsyncIterator[ProductRecord]:
-    base = _base_path(store)
     seen: set[str] = set()
     done = 0
     declared = 0
@@ -255,10 +222,6 @@ async def enumerate_magento(
     async def fetch(url: str):
         resp = await client.get(url, headers=HTML_HEADERS)
         stats.pages += 1
-        if resp.status_code == 406 and store.key in RETRY_406_STORES:
-            await client.pause(RETRY_406_AFTER)
-            resp = await client.get(url, headers=HTML_HEADERS)
-            stats.pages += 1
         return resp
 
     def note() -> None:
@@ -281,7 +244,7 @@ async def enumerate_magento(
             stats.coverage_note += " (cortada por errores seguidos)"
 
     try:
-        resp = await fetch(f"https://{store.domain}{base}")
+        resp = await fetch(f"https://{store.domain}/")
         if resp.status_code == 200:
             sources = discover_categories(store, resp.text)
         else:

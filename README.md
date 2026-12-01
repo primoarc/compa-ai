@@ -175,8 +175,8 @@ Implementado y verificado en `scraper.fetch_pricesmart`.
 - **La Curacao y RadioShack** — Magento del grupo Unicomer
   (`www.lacuracaonline.com/guatemala/`, `www.radioshackla.com/guatemala/`). Desde
   octubre de 2026 el HTML de sus listados ya no trae productos: la búsqueda
-  consulta la API de Adobe (`scraper.fetch_adobe`). La ingesta diaria de las dos
-  todavía lee el HTML y queda como `failed`. Ver docs/robots.md.
+  (`scraper.fetch_adobe`) y la ingesta diaria (`ingest/adobe.py`) consultan la API
+  de Adobe. Ver docs/robots.md.
 
 Si otra tienda empieza a bloquear de forma persistente:
 
