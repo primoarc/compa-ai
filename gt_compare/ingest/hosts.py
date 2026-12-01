@@ -12,8 +12,9 @@ from ..stores import load_stores
 
 # Tiendas que GitHub no alcanza y se ingieren desde la Mac. Ver docs/ingesta-programada.md.
 #   kemik: 403 en todas las páginas desde IPs de datacenter (Cloudflare).
-#   curacao, radioshack: 406 de Fastly a IPs de datacenter. Regla del dueño: 95% de
-#   lo declarado. Actions 13,1% y 8,8%; Mac 99,9% y 99,9% (2-oct).
+#   curacao, radioshack: sus páginas daban 406 a IPs de datacenter (Actions 13,1% y
+#   8,8% de lo declarado, 2-oct). Desde el 30-nov se leen por la API de Adobe, que
+#   no se ha probado desde Actions.
 LOCAL_STORES = frozenset({"kemik", "curacao", "radioshack"})
 
 WHERE = ("actions", "local")

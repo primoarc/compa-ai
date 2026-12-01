@@ -18,9 +18,12 @@ comprueba que no se cruzan y que suman 13).
 | Siman, Cemaco, Walmart, Max, Steren, EPA, Intelaf, Novex, Sears, PriceSmart | sin errores | | Actions |
 
 **Desde octubre de 2026** el HTML de La Curacao y RadioShack ya no trae productos
-(pasaron a Adobe Live Search): su ingesta queda `failed` y la búsqueda las consulta en
-vivo. No tienen historial ni ofertas nuevas hasta que la ingesta lea la API. Las
-mediciones de abajo son anteriores.
+(pasaron a Adobe Live Search). Desde el 30-nov la ingesta las lee por la API de
+catálogo de Adobe (`gt_compare/ingest/adobe.py`): el catálogo en stock de a 500
+productos, con el mismo id que antes, así que el historial continúa. Desde la Mac, 23 y
+16 peticiones, menos de 30 s por tienda y 100% de lo declarado; con menos de 95% la
+corrida queda `partial`. Siguen en la Mac: la API no se ha probado desde Actions. Las
+mediciones de abajo son del lector HTML anterior.
 
 ### Regla para La Curacao y RadioShack (decisión del dueño, 28-sep)
 
@@ -99,9 +102,9 @@ run 36492638919); si no, la de la Mac del 28-sep.
 | PriceSmart | ~0,5 | Mac |
 | **Actions, 10 tiendas** | **~61** | |
 | Kemik (Mac) | ~16–25 | 2,5 s por página y reintento de 404 |
-| La Curacao (Mac) | 6,9 | medido el 2-oct: 135 páginas a 2,5 s |
-| RadioShack (Mac) | 3,0 | medido el 2-oct: 54 páginas |
-| **Mac, 3 tiendas** | **~26–35** | |
+| La Curacao (Mac) | ~0,4 | medido el 30-nov: 23 peticiones a la API |
+| RadioShack (Mac) | ~0,3 | medido el 30-nov: 16 peticiones a la API |
+| **Mac, 3 tiendas** | **~17–26** | |
 
 ### Post-proceso
 
@@ -334,7 +337,7 @@ no, en producción esas dos tiendas aparecen como "catálogo no disponible".
 ## Job local (launchd)
 
 Corre las tiendas de `LOCAL_STORES` (`gt_compare/ingest/hosts.py`: Kemik, La Curacao y
-RadioShack, ~35 min) contra Turso, con `scripts/ingest_local.sh`, que carga `~/.gt-compare/turso.env`
+RadioShack, ~26 min) contra Turso, con `scripts/ingest_local.sh`, que carga `~/.gt-compare/turso.env`
 (`set -a; source; set +a`) sin imprimirlo y se detiene si falta la URL o el token (sin ellos
 escribiría a la base local sin avisar). No hace post-proceso: lo corre Actions.
 
