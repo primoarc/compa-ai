@@ -339,7 +339,17 @@ async def run(db: Database, today: str, decider: Optional[Decider] = None,
                  cause=excluded.cause, cause_prob=excluded.cause_prob,
                  cause_source=excluded.cause_source,
                  status=CASE WHEN deals.status IN ('approved','rejected') THEN deals.status
-                             ELSE excluded.status END""",
+                             ELSE excluded.status END
+               WHERE deals.kind IS NOT excluded.kind
+                  OR deals.score IS NOT excluded.score
+                  OR deals.price IS NOT excluded.price
+                  OR deals.reference IS NOT excluded.reference
+                  OR deals.features IS NOT excluded.features
+                  OR deals.cause IS NOT excluded.cause
+                  OR deals.cause_prob IS NOT excluded.cause_prob
+                  OR deals.cause_source IS NOT excluded.cause_source
+                  OR (deals.status NOT IN ('approved', 'rejected')
+                      AND deals.status IS NOT excluded.status)""",
             rows,
         )
     logger.info("detector %s: %s productos, %s, %s bajaron de clase por pares no validados",

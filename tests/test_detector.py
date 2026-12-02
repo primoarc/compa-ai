@@ -276,6 +276,26 @@ async def dry():
 
 asyncio.run(dry())
 
+
+async def second_pass():
+    """Volver a correr el detector el mismo día no reescribe ofertas idénticas."""
+    mem = dbmod.open_db(":memory:")
+    rec = ProductRecord("siman", "1", "https://x/1", "Licuadora Oster", 700.0)
+    pid = upsert_products(mem, [rec], TODAY)[rec.store_sku]
+    for off in range(-40, 0):
+        apply_observations(mem, d(off), [Observation(pid, 1000.0, None, 1)], None)
+    apply_observations(mem, TODAY, [Observation(pid, 700.0, None, 1)], None)
+    await detector.run(mem, TODAY)
+    before = mem._conn.total_changes
+    await detector.run(mem, TODAY)
+    check("segunda pasada no reescribe la oferta", mem._conn.total_changes - before, 0)
+    row = mem.query_one("SELECT kind, price, status FROM deals WHERE product_id=?", (pid,))
+    check("la oferta queda igual", (row["kind"], row["price"], row["status"]),
+          ("oferta_fuerte", 700.0, "published"))
+
+
+asyncio.run(second_pass())
+
 # --- qué se marca como visto todos los días ------------------------------------
 from gt_compare.ingest.runner import daily_marked  # noqa: E402
 

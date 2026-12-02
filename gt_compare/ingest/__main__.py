@@ -10,7 +10,7 @@ import sys
 import time
 
 from .. import alerts, categorize, clusters, detector
-from ..db import Database, open_db
+from ..db import Database, TursoWritesBlocked, open_db
 from ..decide import Decider
 from ..decide.core import use_enabled
 from ..history import today_utc
@@ -160,7 +160,23 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    try:
+        return _run(args)
+    except TursoWritesBlocked as exc:
+        # Sin traceback: el log de Actions es público y el resumen destaca ^AVISO.
+        print(f"AVISO: {exc}", flush=True)
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
     db = open_db(args.dst if args.cmd == "copy" else args.db)
+    try:
+        return _dispatch(args, db)
+    finally:
+        db.close()
+
+
+def _dispatch(args: argparse.Namespace, db: Database) -> int:
     code = 0
     if args.cmd == "backfill":
         print(backfill(db, only=args.store))
@@ -187,7 +203,6 @@ def main(argv: list[str] | None = None) -> int:
                   f"{row['seen'] or 0:7} SKUs  {row['notes'] or ''}")
     if args.cmd != "status":
         print(record_writes(db, today_utc()))
-    db.close()
     return code
 
 

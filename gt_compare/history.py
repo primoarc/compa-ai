@@ -155,27 +155,43 @@ def apply_observations(
         return 0
     rows = open_intervals(db, [o.product_id for o in observations])
     extend, trim, insert, changed = plan_interval_writes(rows, day, observations, daily)
+    # Corregir el intervalo que empieza hoy con UPDATE: DELETE + INSERT reescribe
+    # la fila y el índice de la clave (product_id, start_day). El resultado es
+    # el mismo precio vigente.
+    replacing = {(pid, start) for end_day, pid, start in trim if end_day is None}
+    closing = [row for row in trim if row[0] is not None]
+    fresh: list[tuple] = []
+    corrected: list[tuple] = []
+    for row in insert:
+        if (row[0], row[1]) in replacing:
+            corrected.append(row)
+        else:
+            fresh.append(row)
     with db.transaction():
         if extend:
             db.executemany(
                 "UPDATE price_history SET end_day=? WHERE product_id=? AND start_day=?", extend
             )
-        for end_day, pid, start_day in trim:
-            if end_day is None:
-                db.execute(
-                    "DELETE FROM price_history WHERE product_id=? AND start_day=?", (pid, start_day)
-                )
-            else:
-                db.execute(
-                    "UPDATE price_history SET end_day=? WHERE product_id=? AND start_day=?",
-                    (end_day, pid, start_day),
-                )
-        if insert:
+        if closing:
+            db.executemany(
+                "UPDATE price_history SET end_day=? WHERE product_id=? AND start_day=?", closing
+            )
+        if corrected:
+            db.executemany(
+                """UPDATE price_history
+                   SET end_day=?, price=?, list_price=?, available=?, cash_price=?, run_id=?
+                   WHERE product_id=? AND start_day=?""",
+                [
+                    (end, price, list_price, available, cash, run_id, pid, start)
+                    for pid, start, end, price, list_price, available, cash in corrected
+                ],
+            )
+        if fresh:
             db.executemany(
                 """INSERT OR REPLACE INTO price_history
                    (product_id, start_day, end_day, price, list_price, available, cash_price, run_id)
                    VALUES (?,?,?,?,?,?,?,?)""",
-                [row + (run_id,) for row in insert],
+                [row + (run_id,) for row in fresh],
             )
     return len(changed)
 
