@@ -215,6 +215,8 @@ async def run_all(db: Database, *, only: Optional[list[str]] = None, limit: int 
     respect = (not only) if cadence is None else cadence
     try:
         abandoned = close_abandoned(db)
+    except TursoWritesBlocked:
+        raise
     except Exception as exc:  # noqa: BLE001 - es limpieza: un timeout no debe tumbar la corrida
         logger.warning("ingesta: no se pudieron cerrar las corridas viejas (%s)", type(exc).__name__)
         abandoned = 0

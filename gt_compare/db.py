@@ -194,6 +194,19 @@ def _result_id(sql: str, lastrowid: Optional[int], rowcount: int) -> int:
     return max(rowcount, 0)
 
 
+# Todo lo que SCHEMA crea. `schema_ready` salta la migración si ya está todo, así que
+# un objeto nuevo en SCHEMA que falte aquí no se aplicaría nunca:
+# tests/test_history.py compara las dos listas.
+SCHEMA_OBJECTS = frozenset({
+    "runs", "products", "price_history", "clusters", "product_clusters",
+    "match_reviews", "decision_cache", "deals", "daily_pick", "db_usage",
+    "alert_subscriptions", "product_search",
+    "ix_products_ean", "ix_products_url", "ix_products_cat",
+    "ix_clusters_ean", "ix_pc_cluster", "ix_deals_status",
+    "products_search_ai", "products_search_ad", "products_search_au",
+})
+
+
 class Database:
     """Interfaz mínima común a los dos backends.
 
@@ -241,15 +254,7 @@ class Database:
         cobraría entero. Si falta algo (o sigue `ix_ph_end`), se migra.
         """
         names = {r["name"] for r in self.query("SELECT name FROM sqlite_master")}
-        needed = {
-            "runs", "products", "price_history", "clusters", "product_clusters",
-            "match_reviews", "decision_cache", "deals", "daily_pick", "db_usage",
-            "alert_subscriptions", "product_search",
-            "ix_products_ean", "ix_products_url", "ix_products_cat",
-            "ix_clusters_ean", "ix_pc_cluster", "ix_deals_status",
-            "products_search_ai", "products_search_ad", "products_search_au",
-        }
-        if not needed <= names or "ix_ph_end" in names:
+        if not SCHEMA_OBJECTS <= names or "ix_ph_end" in names:
             return False
         for table, column in (("products", "cur_cash_price"), ("price_history", "cash_price")):
             cols = {r["name"] for r in self.query(f"PRAGMA table_info({table})")}
