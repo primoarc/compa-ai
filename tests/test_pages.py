@@ -110,7 +110,13 @@ check("og vertical 9:16", Image.open(io.BytesIO(r.content)).size, (1080, 1920))
 check("og nombre inválido", client.get("/og/p/abc.png").status_code, 404)
 
 # --- alertas ----------------------------------------------------------------
+os.environ.pop("ALERTS_SIGNUP_ENABLED", None)
 ok = {"product_id": tv, "whatsapp": "5555 1234", "target_price": "2800", "consent": True}
+check("registro apagado: la ficha no muestra el formulario", 'id="alerta"' in client.get(f"/p/{tv}").text, False)
+check("registro apagado: POST responde 503", client.post("/api/alertas", json=ok).status_code, 503)
+check("registro apagado: no guarda nada", mem.query("SELECT id FROM alert_subscriptions"), [])
+os.environ["ALERTS_SIGNUP_ENABLED"] = "1"
+check("registro encendido: la ficha muestra el formulario", 'id="alerta"' in client.get(f"/p/{tv}").text, True)
 check("alerta sin permiso", client.post("/api/alertas", json={**ok, "consent": False}).status_code, 422)
 check("alerta número inválido", client.post("/api/alertas", json={**ok, "whatsapp": "123"}).status_code, 422)
 check("alerta ok", client.post("/api/alertas", json=ok).status_code, 200)

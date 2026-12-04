@@ -1,5 +1,7 @@
 """Alertas de precio por WhatsApp: selección de las que tocan y envío detrás de flag.
 
+El registro (`ALERTS_SIGNUP_ENABLED`) y el envío están apagados por defecto: no se
+muestra el formulario ni se guardan números mientras no haya proveedor.
 El envío está apagado por defecto (`ALERTS_SEND_ENABLED` distinto de "1") y no
 hay proveedor de WhatsApp contratado: con el flag apagado solo se cuenta a
 quién se le avisaría; con el flag encendido y sin proveedor, falla en voz alta.
@@ -14,6 +16,11 @@ from .db import Database
 from .history import seen_since
 
 logger = logging.getLogger("gt_compare.alerts")
+
+
+def signup_enabled() -> bool:
+    """El formulario y POST /api/alertas están apagados hasta que exista el envío."""
+    return os.getenv("ALERTS_SIGNUP_ENABLED") == "1"
 
 
 def send_enabled() -> bool:
