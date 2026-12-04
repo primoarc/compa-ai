@@ -80,12 +80,27 @@ def _same_value(a, b) -> bool:
     return a == b
 
 
+def _in_stock(value) -> int:
+    """1 si está a la venta o la tienda no lo dice; 0 si está agotado.
+
+    El sitio solo distingue esas dos cosas (`> 0` o NULL). Max e Intelaf mandan
+    la cantidad en bodega, que cambia con cada venta: guardarla reescribía la
+    fila todos los días sin cambiar lo que se muestra.
+    """
+    if value is None:
+        return 1
+    return 1 if value > 0 else 0
+
+
 def _changes(row: dict, rec: ProductRecord) -> dict:
     """Columnas distintas de lo guardado. Campos opcionales en None no borran nada."""
     wanted = {
         "url": rec.url, "name": rec.name, "cur_price": rec.price, "cur_list_price": rec.list_price,
-        "cur_available": rec.available, "promo_text": rec.promo_text, "cur_cash_price": rec.cash_price,
+        "promo_text": rec.promo_text, "cur_cash_price": rec.cash_price,
     }
+    if _in_stock(row.get("cur_available")) != _in_stock(rec.available):
+        # 0/1, no la cantidad: la próxima venta no vuelve a escribir la fila.
+        wanted["cur_available"] = 0 if rec.available is not None and rec.available <= 0 else 1
     for field, value in (("brand", rec.brand), ("ean", normalize_ean(rec.ean)),
                          ("image", rec.image), ("store_category", rec.store_category)):
         if value is not None:

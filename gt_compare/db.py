@@ -232,7 +232,34 @@ class Database:
     def close(self) -> None:
         pass
 
+    def schema_ready(self) -> bool:
+        """True si aplicar SCHEMA no crearía ni borraría nada.
+
+        `CREATE … IF NOT EXISTS` sobre un objeto que ya existe no reescribe
+        filas, pero Turso igual lo trata como sentencia de escritura: con el
+        cupo agotado falla aquí, y un índice nuevo sobre una tabla llena se
+        cobraría entero. Si falta algo (o sigue `ix_ph_end`), se migra.
+        """
+        names = {r["name"] for r in self.query("SELECT name FROM sqlite_master")}
+        needed = {
+            "runs", "products", "price_history", "clusters", "product_clusters",
+            "match_reviews", "decision_cache", "deals", "daily_pick", "db_usage",
+            "alert_subscriptions", "product_search",
+            "ix_products_ean", "ix_products_url", "ix_products_cat",
+            "ix_clusters_ean", "ix_pc_cluster", "ix_deals_status",
+            "products_search_ai", "products_search_ad", "products_search_au",
+        }
+        if not needed <= names or "ix_ph_end" in names:
+            return False
+        for table, column in (("products", "cur_cash_price"), ("price_history", "cash_price")):
+            cols = {r["name"] for r in self.query(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                return False
+        return True
+
     def migrate(self) -> None:
+        if self.schema_ready():
+            return
         had_search = self.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='product_search'"
         )
@@ -382,6 +409,19 @@ class TursoNetworkError(RuntimeError):
     """Timeout, conexión cortada o 5xx: la petición puede reintentarse."""
 
 
+class TursoWritesBlocked(RuntimeError):
+    """La cuenta llegó al cupo de escrituras del plan: Turso rechaza cualquier
+    sentencia que no sea de lectura. El mensaje no incluye la URL ni el token."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Turso bloqueó las escrituras: la cuenta llegó al límite de filas "
+            "escritas del plan. Hay que subir el plan o esperar el reinicio del "
+            "mes; hasta entonces la ingesta no puede guardar. Ver "
+            "docs/ingesta-programada.md, sección escrituras."
+        )
+
+
 class TursoDatabase(Database):
     """Turso (libSQL) por HTTP: `POST {url}/v2/pipeline`."""
 
@@ -416,7 +456,10 @@ class TursoDatabase(Database):
         out = []
         for item in resp.json().get("results", [])[: len(stmts)]:
             if item.get("type") != "ok":
-                raise RuntimeError(f"turso: {item.get('error')}")
+                err = item.get("error")
+                if isinstance(err, dict) and err.get("code") == "BLOCKED":
+                    raise TursoWritesBlocked()
+                raise RuntimeError(f"turso: {err}")
             result = item["response"]["result"]
             billed = result.get("rows_written")
             if billed is None:
@@ -488,8 +531,12 @@ def open_db(url: Optional[str] = None, *, migrate: bool = True) -> Database:
         db: Database = TursoDatabase(target, os.getenv("TURSO_AUTH_TOKEN", ""))
     else:
         db = SQLiteDatabase(target)
-    if migrate:
-        db.migrate()
+    try:
+        if migrate:
+            db.migrate()
+    except BaseException:
+        db.close()
+        raise
     return db
 
 

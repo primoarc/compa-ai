@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Optional
 
 from ..catalog_search import CATALOG_STORES
-from ..db import Database
+from ..db import Database, TursoWritesBlocked
 from ..history import Observation, apply_observations, now_iso, today_utc
 from ..products import plausible_price, upsert_products
 from ..stores import Store, load_stores
@@ -136,12 +136,16 @@ async def run_store(
             # cuenta además las que agotaron reintentos. Sin sumar dos veces.
             stats.errors = max(stats.errors, client.failures)
         flush()
+    except TursoWritesBlocked:
+        raise
     except Exception as exc:  # noqa: BLE001
         logger.exception("ingesta %s falló", store.key)
         status = "failed" if stats.records == 0 else "partial"
         stats.coverage_note += f" | error: {type(exc).__name__}: {exc}"
         try:
             flush()
+        except TursoWritesBlocked:
+            raise
         except Exception as again:  # noqa: BLE001 - la base sigue caída: se pierde el último lote
             logger.error("ingesta %s: no se pudo guardar el último lote (%s)", store.key, type(again).__name__)
             stats.coverage_note += f" | último lote sin guardar: {type(again).__name__}"
@@ -162,6 +166,8 @@ async def run_store(
             (now_iso(), status, stats.pages, stats.records, changed, stats.errors,
              stats.coverage_note[:1000], run_id),
         )
+    except TursoWritesBlocked:
+        raise
     except Exception as exc:  # noqa: BLE001 - queda en 'running' y la próxima corrida la marca 'abandoned'
         logger.error("ingesta %s: no se pudo cerrar la corrida (%s)", store.key, type(exc).__name__)
     logger.info("%s: %s, %s registros, %s cambios, %s páginas, %s errores, %.0fs",
@@ -223,6 +229,8 @@ async def run_all(db: Database, *, only: Optional[list[str]] = None, limit: int 
             continue
         try:
             results.append(await run_store(db, store, day=day, limit=limit))
+        except TursoWritesBlocked:
+            raise
         except Exception as exc:  # noqa: BLE001 - una tienda caída no frena a las demás
             logger.exception("ingesta %s: falló fuera de la tienda", store.key)
             results.append(RunResult(store.key, 0, "failed", 0, 0, 0, 0, 0.0, f"error: {type(exc).__name__}"))

@@ -115,6 +115,21 @@ def rec(sku, price, url="https://x/p", first=True, ean=None):
                          price=price, ean=ean, first_sku=first)
 
 
+# Corregir el precio el mismo día no borra y reinserta: eso reescribía la clave.
+corr = dbmod.open_db(":memory:")
+cid = upsert_products(corr, [rec("9", 100.0)], "2026-09-05")["9"]
+apply_observations(corr, "2026-09-05", [Observation(cid, 100.0, None, 1)], 1)
+rowid = corr.query_one("SELECT rowid AS r FROM price_history WHERE product_id=?", (cid,))["r"]
+before_fix = corr._conn.total_changes
+apply_observations(corr, "2026-09-05", [Observation(cid, 90.0, 120.0, 1, 80.0)], 2)
+fixed = corr.query_one(
+    "SELECT rowid AS r, price, list_price, cash_price, run_id FROM price_history WHERE product_id=?",
+    (cid,))
+check("corrección del mismo día actualiza la fila",
+      (fixed["r"], fixed["price"], fixed["list_price"], fixed["cash_price"], fixed["run_id"],
+       corr._conn.total_changes - before_fix, len(series(corr, cid))),
+      (rowid, 90.0, 120.0, 80.0, 2, 1, 1))
+
 ids = upsert_products(mem, [rec("url:https://x/p", 100.0)], "2026-09-01")
 legacy_id = ids["url:https://x/p"]
 apply_observations(mem, "2026-09-01", [Observation(legacy_id, 100.0, None, 1)], None)
@@ -197,6 +212,23 @@ check("lote con cambios distintos",
       (product(legacy_id)["cur_price"], product(legacy_id)["url"], product(second)["url"],
        product(second)["cur_price"], product(second)["last_seen"]),
       (80.0, "https://x/p", "https://x/otra", 95.0, "2026-09-08"))
+
+# Max e Intelaf publican la cantidad en bodega. El sitio solo mira si hay o no.
+stocked = rec("125", 50.0, first=False)
+stocked.available = 8
+sid = upsert_products(mem, [stocked], "2026-09-09")["125"]
+check("alta: se guarda la cantidad", product(sid)["cur_available"], 8)
+stocked.available = 3
+check("baja de existencias no se escribe", cost([stocked], "2026-09-10"), 0)
+check("la cantidad guardada no cambia", product(sid)["cur_available"], 8)
+stocked.available = 0
+check("agotarse sí se escribe", cost([stocked], "2026-09-11"), 1)
+check("agotado queda en cero", product(sid)["cur_available"], 0)
+stocked.available = 4
+check("reponer escribe un bit, no la cantidad", cost([stocked], "2026-09-12"), 1)
+check("vuelve a estar disponible", product(sid)["cur_available"], 1)
+stocked.available = 9
+check("otra venta ya no se escribe", cost([stocked], "2026-09-13"), 0)
 del mem.executemany
 
 # --- esquema: el script partido para Turso es SQL válido, sentencia por sentencia ---
@@ -243,6 +275,20 @@ check("el índice por end_day se borra al migrar",
       upgraded.query("SELECT name FROM sqlite_master WHERE name='ix_ph_end'"), [])
 check("índice de búsqueda reconstruido",
       upgraded.query("SELECT rowid FROM product_search WHERE product_search MATCH 'licuadora'"), [{"rowid": 1}])
+scripts: list = []
+real_script = upgraded.script
+
+
+def counting_script(sql: str) -> None:
+    scripts.append(sql)
+    real_script(sql)
+
+
+upgraded.script = counting_script  # type: ignore[assignment]
+before_changes = upgraded._conn.total_changes
+upgraded.migrate()
+check("esquema al día no se vuelve a ejecutar", scripts, [])
+check("segunda migración no escribe filas", upgraded._conn.total_changes - before_changes, 0)
 
 # --- Turso: formato de la pipeline ------------------------------------------
 sent = []
@@ -303,6 +349,25 @@ try:
 except RuntimeError:
     pass
 
+
+def blocked(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"results": [
+        {"type": "error", "error": {
+            "message": "Operation was blocked: SQL write operations are forbidden",
+            "code": "BLOCKED"}},
+        {"type": "ok"}]})
+
+
+try:
+    dbmod.TursoDatabase("libsql://secreta-org.turso.io", "tok-secreto",
+                        transport=httpx.MockTransport(blocked)).execute("INSERT INTO t VALUES (1)")
+    failures.append("BLOCKED: se esperaba excepción")
+except dbmod.TursoWritesBlocked as exc:
+    text = f"{exc!r} {exc.__cause__!r} {exc.__context__!r}"
+    check("BLOCKED dice qué hacer y no filtra el host ni el token",
+          ("límite de filas" in str(exc), "secreta-org" in text, "tok-secreto" in text),
+          (True, False, False))
+
 # Los errores no muestran el host de la base (los logs de Actions son públicos)
 for handler_ in (lambda r: httpx.Response(401), lambda r: (_ for _ in ()).throw(httpx.ConnectError("x", request=r))):
     try:
@@ -328,6 +393,28 @@ check("el mes suma corridas",
       usage.query_one("SELECT rows_written FROM db_usage WHERE month='2026-09'")["rows_written"],
       2 + int(cli.WRITE_LIMIT * 0.8))
 check("sin rows_written en la respuesta cuenta affected_row_count", turso.rows_written > 0, True)
+
+import io  # noqa: E402
+from contextlib import redirect_stdout  # noqa: E402
+
+orig_open = cli.open_db
+
+
+def blocked_open(*_a, **_k):
+    raise dbmod.TursoWritesBlocked()
+
+
+cli.open_db = blocked_open  # type: ignore[assignment]
+try:
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        blocked_code = cli.main(["status", "--db", ":memory:"])
+    blocked_text = buf.getvalue()
+    check("cupo agotado: aviso y salida 1, sin traceback",
+          (blocked_code, blocked_text.startswith("AVISO: "), "Traceback" not in blocked_text),
+          (1, True, True))
+finally:
+    cli.open_db = orig_open  # type: ignore[assignment]
 
 if failures:
     print(f"{len(failures)} fallos:")
