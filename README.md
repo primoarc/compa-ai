@@ -109,6 +109,7 @@ Variables:
 - `OPENAI_MODEL`: opcional; default `gpt-5-nano` para mantener bajo el costo.
 - `GT_COMPARE_DISABLE_OPENAI=1`: apaga OpenAI y usa solo aliases locales.
 - `GT_COMPARE_PLAN_CACHE_SECONDS`: TTL del plan normalizado; default 30 días.
+- `SITE_URL`: dirección pública del sitio, sin barra final (sitemap, robots.txt, llms.txt y canonical); default `https://gt-compare.vercel.app`. Con dominio propio: `vercel env add SITE_URL production` y redeploy.
 
 La API web devuelve `planner: "openai"` o `planner: "local"` y
 `normalized_query` para depurar qué ruta se usó.

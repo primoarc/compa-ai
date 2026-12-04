@@ -22,17 +22,17 @@ from urllib.parse import parse_qs, quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import clusters
+from . import alerts, clusters
 from .db import Database, get_db
 from .decide import schemas as dschemas, taxonomy
 from .history import fresh_since, series, today_utc, window_stats
 from .images import thumb
 from .relevance import normalize
+from .site import site_url
 from .stores import load_stores
 
 router = APIRouter()
 
-SITE_URL = "https://gt-compare.vercel.app"
 PAGE_CACHE = "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400"
 # /ofertas y /oferta-del-dia cambian cuando se aprueba o elige algo en el panel:
 # caché corta para que se vea en un par de minutos.
@@ -253,7 +253,7 @@ def layout(title: str, body: str, *, description: str = "", canonical: str = "",
 <style>{CSS}</style>{ld}</head>
 <body><main class="wrap"><nav class="top"><a class="brand" href="/">Compa <b>AI</b></a><div class="nav">{nav}</div></nav>
 {body}
-<p class="note">Precios públicos de cada tienda, revisados una vez al día. Pueden cambiar al abrir la tienda.</p>
+<p class="note">Precios públicos de cada tienda, revisados una vez al día. Pueden cambiar al abrir la tienda. <a href="/privacidad">Privacidad</a> · <a href="/terminos">Términos</a></p>
 </main><script defer src="/_vercel/insights/script.js"></script></body></html>"""
 
 
@@ -404,7 +404,7 @@ async def product_page(pid: int) -> HTMLResponse:
     reference = deal["reference"] if deal else (s30.median if fresh else None)
     pct = _pct(price, reference)
     store = store_name(p["store_key"])
-    canonical = f"{SITE_URL}/p/{pid}"
+    canonical = f"{site_url()}/p/{pid}"
     others = clusters.peers(db, pid, seen_since=fresh_since(today))
     rows = "".join(
         f'<a class="row" href="/p/{o["id"]}"><span></span><div><div class="n">{_e(store_name(o["store_key"]))}</div>'
@@ -435,7 +435,7 @@ async def product_page(pid: int) -> HTMLResponse:
     if s30.days_covered:
         stats = (f'<p class="small muted">Últimos 30 días: mínimo {_e(money(s30.minimum))}, '
                  f'mediana {_e(money(s30.median))}, máximo {_e(money(s30.maximum))}.</p>')
-    alert_form = f"""<h2>Avisame si baja</h2>
+    alert_form = "" if not alerts.signup_enabled() else f"""<h2>Avisame si baja</h2>
 <form class="alert" id="alerta" data-pid="{pid}">
 <label>Tu WhatsApp<input name="whatsapp" inputmode="tel" autocomplete="tel" placeholder="5555 5555" required></label>
 <label>Precio que querés pagar<input name="target_price" inputmode="decimal" placeholder="{int(price * 0.9)}" required></label>
@@ -461,7 +461,7 @@ const j=await r.json().catch(()=>({{}}));m.textContent=r.ok?'Listo. Te avisamos 
     ld = {k: v for k, v in ld.items() if v is not None}
     desc = f"{p['name']} a {money(price)} en {store}. Historial de precio y comparación con otras tiendas de Guatemala."
     page = layout(f"{p['name']} — {money(price)} en {store}", body, description=desc, canonical=canonical,
-                  og_image=f"{SITE_URL}/og/p/{pid}.png", jsonld=ld)
+                  og_image=f"{site_url()}/og/p/{pid}.png", jsonld=ld)
     return HTMLResponse(page, headers={"Cache-Control": PAGE_CACHE})
 
 
@@ -485,7 +485,7 @@ async def ofertas(categoria: str = "", tienda: str = "") -> HTMLResponse:
 {('<h2>Más barato que en otra tienda</h2><p class="muted small">Productos con menos de una semana de historial en su tienda: todavía no sabemos si es su precio normal, pero hoy están por debajo de otra tienda.</p><div class="rows">' + "".join(_deal_row(d) for d in cheaper) + '</div>') if cheaper else ''}"""
     page = layout("Ofertas de hoy en Guatemala — Compa AI", body,
                   description="Ofertas reales detectadas hoy en tiendas de Guatemala, comparadas contra el historial de cada producto.",
-                  canonical=f"{SITE_URL}/ofertas", og_image=f"{SITE_URL}/og-image.png", current="ofertas")
+                  canonical=f"{site_url()}/ofertas", og_image=f"{site_url()}/og-image.png", current="ofertas")
     return HTMLResponse(page, headers={"Cache-Control": FEED_CACHE})
 
 
@@ -577,6 +577,8 @@ def normalize_whatsapp(raw: str) -> Optional[str]:
 
 @router.post("/api/alertas")
 async def crear_alerta(request: Request) -> JSONResponse:
+    if not alerts.signup_enabled():
+        raise HTTPException(503, "Las alertas todavía no están disponibles.")
     ip = _client_ip(request)
     now = time.time()
     hits = [t for t in _ALERT_HITS.get(ip, []) if now - t < 3600]

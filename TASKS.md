@@ -131,6 +131,19 @@ Fuente de verdad del progreso de `feat/historial-ofertas`. Plan: `implementation
 - [ ] La Curacao y RadioShack publican precios de relleno de Q999.999 que pasan el filtro de precio plausible (ya pasaba antes)
 - [ ] La búsqueda y la ingesta usan `ProductSearchItem.product`, que Adobe marca como obsoleto: pasar a `productView`
 
+## Ronda 9 (dominio propio y uso público, 3-dic)
+- [x] `SITE_URL` sale de la variable de entorno (`gt_compare/site.py`), con el valor actual por defecto y `tests/test_site.py`
+- [x] `/privacidad` y `/terminos` en borrador (`gt_compare/legal.py`), enlazadas desde el pie y en el sitemap
+- [ ] El dueño o un abogado revisa `/privacidad` y `/terminos`, completa el correo de contacto y quita el aviso de borrador (`DRAFT` en `legal.py`)
+- [ ] Comprar el dominio en Vercel, agregarlo al proyecto y poner `SITE_URL` en Production (lo hace el dueño)
+- [ ] Decidir si el host `*.vercel.app` redirige con 301 al dominio nuevo (propuesta en el informe; sin implementar)
+- [x] Formulario de alertas oculto y `POST /api/alertas` en 503 hasta `ALERTS_SIGNUP_ENABLED=1` (decisión del dueño, con test)
+- [ ] Al contratar el proveedor de WhatsApp: encender `ALERTS_SIGNUP_ENABLED` y `ALERTS_SEND_ENABLED` y revisar el texto de alertas en `/privacidad`
+- [ ] Alertas: el texto de permiso promete darse de baja respondiendo BAJA y no hay forma de procesarlo; hoy la baja es manual por correo
+- [ ] Analítica de Vercel sin activar: la Ronda 2 la marca activa, pero se reportó sin activar; confirmar en el panel (el script ya carga en las páginas)
+- [ ] Revisar los términos de uso de las tiendas (solo se revisó robots.txt, ver `docs/robots.md`)
+- [ ] Confirmar si `OPENAI_API_KEY` está en producción: la política dice que el texto de búsqueda puede ir a OpenAI
+
 ## Hallazgos
 - LCP base en producción (home): 3.1 s y 3.9 s; elemento LCP `<h1>`; Google Fonts bloquea ~1 s.
 - LCP local simulado 4G (home): 2,9 s antes, 1,06 s después.

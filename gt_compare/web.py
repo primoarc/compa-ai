@@ -22,12 +22,14 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
-from . import matching, pages, planner, relevance, vtex
+from . import legal, matching, pages, planner, relevance, vtex
 from .images import thumb
+from .site import site_url
 from .stores import load_stores
 
 app = FastAPI(title="Compa AI", docs_url=None, redoc_url=None)
 app.include_router(pages.router)
+app.include_router(legal.router)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -65,7 +67,6 @@ def _is_degraded(rows: list[dict]) -> bool:
             return True
     return False
 
-SITE_URL = "https://gt-compare.vercel.app"
 RATE_LIMIT_WINDOW_SECONDS = 60
 RATE_LIMIT_PER_MINUTE = int(os.getenv("GT_COMPARE_RATE_LIMIT_PER_MINUTE", "80"))
 SEARCH_LOG_PATH = Path(
@@ -454,11 +455,15 @@ async def seo_compare(slug: str) -> HTMLResponse:
 async def sitemap() -> Response:
     today = date.today().isoformat()
     urls = [
-        f"""  <url><loc>{SITE_URL}/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>"""
+        f"""  <url><loc>{site_url()}/</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>"""
     ]
     urls.extend(
-        f"""  <url><loc>{SITE_URL}/comparar/{page.slug}</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>"""
+        f"""  <url><loc>{site_url()}/comparar/{page.slug}</loc><lastmod>{today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>"""
         for page in SEO_PAGES
+    )
+    urls.extend(
+        f"""  <url><loc>{site_url()}{path}</loc><lastmod>{today}</lastmod><changefreq>yearly</changefreq><priority>0.2</priority></url>"""
+        for path in ("/privacidad", "/terminos")
     )
     body = "\n".join([
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -474,7 +479,7 @@ async def robots() -> str:
     return "\n".join([
         "User-agent: *",
         "Allow: /",
-        f"Sitemap: {SITE_URL}/sitemap.xml",
+        f"Sitemap: {site_url()}/sitemap.xml",
         "",
     ])
 
@@ -482,7 +487,7 @@ async def robots() -> str:
 @app.get("/llms.txt", response_class=PlainTextResponse)
 async def llms_txt() -> str:
     links = "\n".join(
-        f"- [{page.h1}]({SITE_URL}/comparar/{page.slug}): {page.description}"
+        f"- [{page.h1}]({site_url()}/comparar/{page.slug}): {page.description}"
         for page in SEO_PAGES
     )
     return f"""# Compa AI
@@ -491,7 +496,7 @@ Compa AI compara precios de productos en tiendas de Guatemala y publica paginas 
 
 ## Paginas principales
 
-- [Inicio]({SITE_URL}/): Comparador de precios en tiendas de Guatemala.
+- [Inicio]({site_url()}/): Comparador de precios en tiendas de Guatemala.
 {links}
 """
 
@@ -541,7 +546,7 @@ def _e(value) -> str:
 def _seo_page_html(page: SeoPage, rows: list[dict], cheapest: str | None, plan_source: str) -> str:
     ok = [r for r in rows if r.get("ok")]
     fail = [r for r in rows if not r.get("ok")]
-    canonical = f"{SITE_URL}/comparar/{page.slug}"
+    canonical = f"{site_url()}/comparar/{page.slug}"
     best = ok[0] if ok else None
     updated = date.today().isoformat()
     item_list = [
@@ -598,19 +603,19 @@ def _seo_page_html(page: SeoPage, rows: list[dict], cheapest: str | None, plan_s
 <title>{_e(page.title)}</title>
 <meta name="description" content="{_e(page.description)}">
 <link rel="canonical" href="{canonical}">
-<link rel="icon" type="image/svg+xml" href="{SITE_URL}/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="{site_url()}/favicon.svg">
 <meta property="og:title" content="{_e(page.title)}">
 <meta property="og:description" content="{_e(page.description)}">
 <meta property="og:url" content="{canonical}">
 <meta property="og:type" content="website">
-<meta property="og:image" content="{SITE_URL}/og-image.png">
+<meta property="og:image" content="{site_url()}/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="es_GT">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{_e(page.title)}">
 <meta name="twitter:description" content="{_e(page.description)}">
-<meta name="twitter:image" content="{SITE_URL}/og-image.png">
+<meta name="twitter:image" content="{site_url()}/og-image.png">
 <meta name="theme-color" content="#ffffff">
 <script type="application/ld+json">{json.dumps(schema, ensure_ascii=False)}</script>
 <style>
@@ -662,6 +667,7 @@ border-radius:8px;padding:7px 13px;transition:background .18s,border-color .18s}
 ul{{color:var(--muted);font-size:13.5px;margin:0;padding-left:18px}}
 ul li{{padding:3px 0}}ul strong{{color:var(--ink-2);font-weight:600}}
 footer{{margin-top:56px;padding-top:24px;border-top:1px solid var(--rule);color:var(--faint);font-size:12.5px}}
+footer a{{color:inherit}}
 @media(max-width:680px){{
 .wrap{{padding:18px 18px 64px}}
 .top{{align-items:flex-start;flex-direction:column;gap:12px}}
@@ -690,7 +696,7 @@ img{{width:46px;height:46px}}
     <h2>Más comparaciones populares</h2>
     <div class="links">{related}</div>
   </section>
-  <footer>Compa AI compara precios públicos de tiendas en Guatemala. Los precios pueden cambiar al abrir la tienda. En PriceSmart el precio y disponibilidad pueden variar por club.</footer>
+  <footer>Compa AI compara precios públicos de tiendas en Guatemala. Los precios pueden cambiar al abrir la tienda. En PriceSmart el precio y disponibilidad pueden variar por club. <a href="/privacidad">Privacidad</a> · <a href="/terminos">Términos</a></footer>
 </main>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>

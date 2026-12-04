@@ -30,6 +30,7 @@ from gt_compare.db import Database, open_db  # noqa: E402
 from gt_compare.decide import Decider, schemas  # noqa: E402
 from gt_compare.decide.core import JEV_MODEL, JevClient  # noqa: E402
 from gt_compare.history import fresh_since, series, today_utc, window_stats  # noqa: E402
+from gt_compare.site import site_url  # noqa: E402
 
 METHOD = {"ean": "EAN", "jev": "Jev", "model": "código de modelo", "manual": "manual (panel)"}
 
@@ -116,7 +117,7 @@ def to_row(db: Database, i: int, d: dict, today: str) -> dict:
         # pares (Jev en producción) antes de publicarse; una oferta simple no.
         "pares_validados": ("sí" if validated else "no (oferta simple)") if others else "",
         "pares_rechazados": feats.get("peers_rejected", 0),
-        "ficha": f"{pages.SITE_URL}/p/{d['product_id']}",
+        "ficha": f"{site_url()}/p/{d['product_id']}",
         "tienda_url": d["url"],
     }
 
