@@ -118,12 +118,14 @@ async def nosleep(_):
     return None
 
 
-async def run(site, limit=0, max_pages=600):
+async def run(site, limit=0, max_pages=600, refuse=()):
     calls = []
 
     def handler(request):
         path = request.url.raw_path.decode()
         calls.append(path)
+        if path in refuse:
+            return httpx.Response(403, text="<html><title>Just a moment...</title></html>")
         return httpx.Response(200, text=site[path]) if path in site else httpx.Response(404)
 
     stats = EnumerationStats()
@@ -164,6 +166,28 @@ check("404 cuenta error y sigue", (stats.errors, len(recs)), (1, 40 + 42 + 40 + 
 no_search = {k: v for k, v in SITE.items() if k != "/search?query="}
 recs, stats, calls = asyncio.run(run(no_search, max_pages=4))
 check("raíces de respaldo", calls[0] == "/search?query=" and len(calls) == 4, True)
+
+
+# Cloudflare rechaza páginas sueltas: las que sí pasan reinician el corte por errores
+# seguidos, así que hace falta un tope de rechazos. 9 no cortan; 10 sí.
+def many(n):
+    names = [f"r{i}" for i in range(n)]
+    site = {"/search?query=": page(0, [(s, 40) for s in names])}
+    site.update({f"/{s}": page(40, [], skus(s.upper() + "_", 40)) for s in names})
+    return names, site
+
+
+names, site = many(18)
+recs, stats, calls = asyncio.run(run(site, refuse={f"/{s}" for s in names[1::2]}))
+check("9 rechazos: sigue y termina", (stats.errors, len(recs), "cortada" in stats.coverage_note), (9, 9 * 40, False))
+
+names, site = many(24)
+recs, stats, calls = asyncio.run(run(site, refuse={f"/{s}" for s in names[1::2]}))
+refused_calls = [c for c in calls if c != "/search?query=" and c[1:] in names[1::2]]
+check("10 rechazos: corta", (len(refused_calls), len(recs), stats.errors),
+      (10, 40 * (len(calls) - 1 - 10), 10))
+check("la nota dice quién rechazó", stats.coverage_note.endswith(" (cortada por Cloudflare rechazó 10 páginas)"), True)
+check("no pidió más allá del corte", len(calls) < 1 + 24, True)
 
 
 class Blocked:

@@ -350,6 +350,14 @@ escribiría a la base local sin avisar). No hace post-proceso: lo corre Actions.
   sus precios salen de /ofertas y de los badges (regla de 2 días) y la búsqueda muestra
   "actualizado hace N días".
 - **Log:** `~/.gt-compare/ingest-local.log`.
+- **Kemik rechazado por Cloudflare:** el 30-nov devolvió 403 ("Just a moment...") a 157 de
+  324 páginas y la corrida siguió, porque las páginas que sí pasaban reiniciaban el corte
+  por 8 errores seguidos; el 1-dic rechazó todo. Con 10 páginas rechazadas la corrida se
+  corta y queda `partial` ("cortada por Cloudflare rechazó 10 páginas"). No se esquiva el reto.
+- **Limpieza inicial opcional:** cerrar corridas viejas (`close_abandoned`) es el primer
+  comando contra Turso. El 2-dic un `ReadTimeout` ahí tumbó el job completo y las tres
+  tiendas quedaron sin corrida ese día. Ahora un fallo de esa limpieza se registra y la
+  ingesta sigue.
 - **Escrituras:** el comando suma lo suyo a `db_usage` en Turso igual que Actions: el aviso
   del 80% cuenta los dos lados.
 

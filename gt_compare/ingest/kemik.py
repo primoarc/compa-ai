@@ -31,6 +31,11 @@ PAGE_CAP = 25            # la página 26 da 404
 # Un 404 se reintenta una vez después de una pausa.
 RETRY_404_AFTER = 20.0
 MAX_PAGES = 600          # presupuesto por corrida (~25 min al ritmo del runner)
+# Cloudflare le pone un reto ("Just a moment...") a parte de las páginas y responde
+# 403. El runner solo corta tras 8 errores seguidos, y las páginas que sí pasan los
+# reinician: el 30-nov rechazó 157 de 324 y la corrida siguió. Con este número de
+# rechazos la tienda está pidiendo parar: se corta y queda parcial. No se esquiva.
+MAX_REFUSALS = 10
 CDN = "https://static.kemikcdn.com/"
 IN_STOCK = {"IN_STOCK", "IN_ERP_STOCK"}
 
@@ -208,9 +213,10 @@ async def enumerate_kemik(
     declared = 0
     gaps = 0          # productos que el tope de 25 páginas deja fuera
     requests = 0
+    refused = 0       # páginas que Cloudflare rechazó con 403
 
     async def get(url: str) -> Optional[str]:
-        nonlocal requests
+        nonlocal requests, refused
         if requests >= max_pages:
             raise _Budget
         requests += 1
@@ -221,6 +227,10 @@ async def enumerate_kemik(
             requests += 1
             resp = await client.get(url)
             stats.pages += 1
+        if resp.status_code == 403:
+            refused += 1
+            if refused >= MAX_REFUSALS:
+                raise StoreBlocked(f"kemik: {refused} páginas rechazadas")
         if resp.status_code != 200:
             stats.errors += 1
             return None
@@ -304,6 +314,8 @@ async def enumerate_kemik(
         return
     except StoreBlocked:
         stats.errors += 1
-        stats.coverage_note = note() + " (cortada por errores seguidos)"
+        why = (f"Cloudflare rechazó {refused} páginas" if refused >= MAX_REFUSALS
+               else "errores seguidos")
+        stats.coverage_note = note() + f" (cortada por {why})"
         return
     stats.coverage_note = note("árbol completo")
