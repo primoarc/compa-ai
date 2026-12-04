@@ -30,6 +30,20 @@ CASES = [
     ('laptop', 'Harkn 39.62 cm / 15.6" Pulgadas Monitor Portátil FHD', False),
     ("laptop", "Stand Targus Portable laptop stand", False),
     ("monitor portatil", 'Harkn 15.6" Monitor Portátil FHD', True),
+    ("laptop", "Memoria portátil RadioShack 64 GB 4401194", False),
+    ("laptop", "Parlante Portátil RadioShack 120 W Bluetooth Negro 4001987", False),
+    ("laptop", 'RCA 39.62 cm / 15.6" Pulgadas Portátil Intel N100 4 Gigabytes / 128 Gigabytes', True),
+    ("laptop", 'Dell 39.6 cm / 15.6" Pulgadas Portátil AMD Ryzen 3 Inspirion / 8 Gigabytes', True),
+    ("laptop", 'Acer 39.6 cm / 15.6" Pulgadas Computador Portátil Aspire Go AMD Ryzen 7', True),
+
+    # --- homónimos por subcadena y accesorios "compatible con" -------------
+    ("iphone", "Guitarra Eléctrica Epiphone Firebird EIFBVSNH1 Color Caoba Vintage", False),
+    ("iphone", "Micrófono inalámbrico de solapa compatible Iphone y Android", False),
+    ("iphone", "Iphone 17 Pro 12 GB + 256 GB Cosmic Orange", True),
+    ("iphone", "Celular Liberado Iphone 15 128Gb Negro", True),
+    ("iphone 15", "Apple iPhone 15, 128GB, Liberado (Negro)", True),
+    ("samsung", "SamsungTV 55 pulgadas", True),
+    ("licuadora", "Licuadora Ninja Profesional Plus con accesorios 4 velocidades", True),
 
     # --- "pantalla" es homónimo: tulipa, cámara, reloj, celular -----------
     ("televisor", "Lámpara Colgante 1 Luz Satín Níquel Pantalla Opal Blanco", False),
@@ -46,6 +60,31 @@ CASES = [
     # --- tomas y conectores de pared no son el aparato --------------------
     ("televisor", "TOMA TV COAXIAL", False),
     ("toma coaxial", "TOMA TV COAXIAL", True),
+
+    # --- muebles, soportes y accesorios de TV no son el televisor ---------
+    # Caso real: "tv 65" mostraba este módulo (max, Q1,399) como el más barato.
+    ("tv 65", 'Módulo de TV Aurum de hasta 65" Natural Beige Claro', False),
+    ("televisor 65", 'Módulo de TV Aurum de hasta 65" Natural Beige Claro', False),
+    ("tv 65", 'Mesa de TV Oslo 65" negra', False),
+    ("tv 65", "Mueble de TV Nordic hasta 65 pulgadas", False),
+    ("tv 65", 'Mueble para TV hasta 65" Roble', False),
+    ("tv 65", 'Soporte de pared inclinable TV 65"', False),
+    ("televisor 65", 'Soporte de pared para TV 65"', False),
+    ("tv 65", "Rack TV 65 pulgadas negro", False),
+    ("tv 65", 'Accesorios de montaje TV 65" universal', False),
+    ("tv 65", "Control remoto universal para TV Samsung 65", False),
+    # quien los busca expresamente, los encuentra
+    ("módulo de tv", 'Módulo de TV Aurum de hasta 65" Natural Beige Claro', True),
+    ("modulo tv 65", 'Módulo de TV Aurum de hasta 65" Natural Beige Claro', True),
+    ("mesa tv", 'Mesa de TV Oslo 65" negra', True),
+    ("mueble", "Mueble de TV Nordic hasta 65 pulgadas", True),
+    ("mueble tv", "Mueble de TV Nordic hasta 65 pulgadas", True),
+    ("soporte de tv", 'Soporte de pared inclinable TV 65"', True),
+    ("soporte tv 65", 'Soporte de pared inclinable TV 65"', True),
+    ("accesorios tv", 'Accesorios de montaje TV 65" universal', True),
+    # y el televisor real sigue saliendo
+    ("tv 65", 'Televisor Westinghouse 65" QLED 4K UHD TVW65QL', True),
+    ("tv 65", "Pantalla Durabrand Led Smart 4k Google Tv DURA65GFU - 65 Pulgadas", True),
 
     # --- accesorios clásicos ----------------------------------------------
     ("licuadora", "Vaso para licuadora Oster", False),
