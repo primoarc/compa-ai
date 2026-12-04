@@ -281,6 +281,17 @@ _LAPTOP_EXCLUDE = {
     "enfriador", "enfriadores", "cooler",
 }
 
+# Cuando el título solo dice "portátil" (sin "laptop", "notebook" ni
+# "computadora"), exigimos una señal de que es una computadora: procesador,
+# RAM/SSD, sistema operativo o pantalla de 11-18". Así "Memoria portátil 64 GB"
+# y "Parlante portátil 120 W" ya no califican, y "Portátil Intel N100" sí.
+_LAPTOP_BARE = {"portatil"}
+_LAPTOP_EVIDENCIA = re.compile(
+    r"\b(?:intel|amd|ryzen|celeron|pentium|athlon|snapdragon|core|i[3579]|"
+    r"ram|ssd|windows|chromebook|macbook|procesador)\b"
+    r"|\b1[1-8](?:[.,]\d+)?\s?(?:\"|\u201d|''|\u2033|pulgadas|plg|pulg)",
+)
+
 # "pantalla" es sinónimo de "televisor" (real: "Pantalla Samsung 75\" LED"),
 # pero también aparece en specs de relojes, celulares, tablets y laptops
 # ("Pantalla 1.6\"", "Pantalla De 6.7\""). Sin esto, un Galaxy Watch o un
@@ -299,6 +310,15 @@ _SCREEN_DEVICE_EXCLUDE = {
     "laptop", "laptops", "notebook", "notebooks",
     "camara", "camaras", "webcam", "videoportero", "videollamadas",
     "timbre", "timbres", "intercomunicador", "monitor", "monitores",
+}
+
+# Muebles y accesorios de TV sin "para": "Módulo de TV Aurum de hasta 65\"" a
+# Q1,399 encabezó "tv 65". Solo aplica si la query es de televisor y no pide
+# el mueble ("módulo de tv", "mesa tv").
+_TV_FURNITURE_EXCLUDE = {
+    "modulo", "modulos", "mesa", "mesas", "estante", "estantes", "repisa",
+    "repisas", "gabinete", "gabinetes", "credenza", "comoda", "escritorio",
+    "escritorios",
 }
 
 # "pantalla" también es la tulipa de una lámpara ("Lámpara Colgante 1 Luz
@@ -689,7 +709,11 @@ def is_relevant(query: str, name: str, plan=None) -> bool:
     if _is_owala_query(query):
         return _owala_query_matches(name_toks)
 
-    query_wants_accessory = any(t in _ACCESSORY for t in original_qtoks) or _is_brand_query(query)
+    query_wants_accessory = (
+        any(t in _ACCESSORY for t in original_qtoks)
+        or bool({"accesorio", "accesorios"} & set(original_qtoks))
+        or _is_brand_query(query)
+    )
     allows_for_phrase = _allows_for_phrase(query)
     if not query_wants_accessory:
         if _ACCESSORY & name_toks:
@@ -700,6 +724,9 @@ def is_relevant(query: str, name: str, plan=None) -> bool:
             return False
         wants_lighting = bool(set(original_qtoks) & _LIGHTING_EXCLUDE)
         if is_tv_query and not wants_lighting and (_LIGHTING_EXCLUDE & name_toks):
+            return False
+        wants_furniture = bool(set(original_qtoks) & _TV_FURNITURE_EXCLUDE)
+        if is_tv_query and not wants_furniture and (_TV_FURNITURE_EXCLUDE & name_toks):
             return False
         is_tablet_query = bool(set(original_qtoks) & _TABLET_TOKENS)
         wants_pharma = bool(set(original_qtoks) & _PHARMA_MARKERS)
@@ -730,6 +757,13 @@ def is_relevant(query: str, name: str, plan=None) -> bool:
             and (_LAPTOP_EXCLUDE & name_toks)
         ):
             return False
+        if (
+            qtok_set & _LAPTOP_TOKENS
+            and (_LAPTOP_BARE & name_toks)
+            and not (name_toks & (_LAPTOP_TOKENS - _LAPTOP_BARE))
+            and not _LAPTOP_EVIDENCIA.search(name_norm)
+        ):
+            return False
         # Regla general: "<algo> para <producto>" es un accesorio PARA el
         # producto, no el producto (Motor para Licuadora, Soporte para
         # Televisor, Organizador para Refrigeradora…).
@@ -744,6 +778,7 @@ def is_relevant(query: str, name: str, plan=None) -> bool:
                     accessory_for_query = (
                         rf"\bpara\s+(?:(?:el|la|tu|los|las)\s+)?(?:\w+\s+){{0,2}}{re.escape(syn)}"
                         rf"|\bpara\s+uso\s+con\s+(?:el\s+|la\s+|tu\s+)?{re.escape(syn)}"
+                        rf"|\bcompatibles?\s+(?:con\s+)?(?:(?:el|la|tu|los|las)\s+)?(?:\w+\s+){{0,2}}{re.escape(syn)}"
                     )
                     if not allows_for_phrase and re.search(accessory_for_query, name_norm):
                         return False
@@ -777,7 +812,10 @@ def _variant_matches(qtoks: tuple[str, ...], name_norm: str, name_toks: set[str]
         # "SamsungTV"). El mínimo es 6 y no 5 a propósito: con 5, la
         # abreviatura "refri" calzaba dentro de "refrigerante para radiador",
         # y el refrigerante de carro salía como la refrigeradora más barata.
-        if any(len(g) >= 6 and g in name_norm for g in group):
+        if any(
+            len(g) >= 6 and re.search(rf"(?<![a-z0-9]){re.escape(g)}", name_norm)
+            for g in group
+        ):
             continue
         return False
     return True
