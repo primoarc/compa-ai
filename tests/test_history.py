@@ -288,6 +288,15 @@ upgraded.script = counting_script  # type: ignore[assignment]
 before_changes = upgraded._conn.total_changes
 upgraded.migrate()
 check("esquema al día no se vuelve a ejecutar", scripts, [])
+# Si SCHEMA gana un objeto que SCHEMA_OBJECTS no nombra, schema_ready lo daría por
+# existente y la migración se saltaría para siempre.
+import re  # noqa: E402
+
+in_schema = set(re.findall(
+    r"CREATE\s+(?:VIRTUAL\s+)?(?:UNIQUE\s+)?(?:TABLE|INDEX|TRIGGER)\s+IF NOT EXISTS\s+(\w+)",
+    dbmod.SCHEMA, re.I))
+check("SCHEMA_OBJECTS nombra todo lo que crea SCHEMA", sorted(in_schema - dbmod.SCHEMA_OBJECTS), [])
+check("SCHEMA_OBJECTS no nombra nada que SCHEMA no cree", sorted(dbmod.SCHEMA_OBJECTS - in_schema), [])
 check("segunda migración no escribe filas", upgraded._conn.total_changes - before_changes, 0)
 
 # --- Turso: formato de la pipeline ------------------------------------------

@@ -111,6 +111,22 @@ cleanup.fail = False
 out = asyncio.run(real.run_all(cleanup, only=["sears"], day="2026-09-29"))
 check("si falla la limpieza, la tienda corre igual", [(r.store_key, r.status) for r in out], [("sears", "ok")])
 
+# ...pero el cupo agotado sí corta la corrida, con su aviso, en vez de tragarse el error.
+class CleanupBlocked(FlakyDb):
+    def execute(self, sql, params=()):
+        if "abandoned" in sql:
+            raise dbmod.TursoWritesBlocked()
+        return self.inner.execute(sql, params)
+
+
+blocked_db = CleanupBlocked(dbmod.open_db(":memory:"))
+blocked_db.fail = False
+try:
+    asyncio.run(real.run_all(blocked_db, only=["sears"], day="2026-09-29"))
+    failures.append("cupo agotado en la limpieza: se esperaba TursoWritesBlocked")
+except dbmod.TursoWritesBlocked:
+    pass
+
 # --- una tienda caída no pone la corrida en rojo; media corrida caída sí ----------
 from gt_compare.ingest.__main__ import exit_code  # noqa: E402
 
