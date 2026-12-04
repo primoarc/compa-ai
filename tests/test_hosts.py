@@ -98,6 +98,19 @@ check("con la base fallando, cada tienda termina partial y la siguiente igual co
       [(r.store_key, r.status, "último lote sin guardar" in r.note) for r in out],
       [("siman", "partial", True), ("sears", "partial", True)])
 
+# --- limpiar corridas viejas es opcional: un timeout ahí no tumba la ingesta -----------
+class CleanupTimeout(FlakyDb):
+    def execute(self, sql, params=()):
+        if "abandoned" in sql:
+            raise RuntimeError("turso: ReadTimeout")
+        return self.inner.execute(sql, params)
+
+
+cleanup = CleanupTimeout(dbmod.open_db(":memory:"))
+cleanup.fail = False
+out = asyncio.run(real.run_all(cleanup, only=["sears"], day="2026-09-29"))
+check("si falla la limpieza, la tienda corre igual", [(r.store_key, r.status) for r in out], [("sears", "ok")])
+
 # --- una tienda caída no pone la corrida en rojo; media corrida caída sí ----------
 from gt_compare.ingest.__main__ import exit_code  # noqa: E402
 
